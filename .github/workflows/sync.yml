@@ -1,0 +1,32 @@
+name: Synchroniser depuis SamEpic3
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # toutes les heures, à la minute 17
+  workflow_dispatch:        # permet aussi de le lancer à la main
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copier le contenu de SamEpic3/electromecanique
+        run: |
+          git config user.name "sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          git remote add source https://github.com/SamEpic3/electromecanique.git
+          git fetch --depth=1 source main
+          # remplace tout sauf .github (pour ne pas effacer ce workflow)
+          git rm -rfq --ignore-unmatch -- . ':(exclude).github'
+          git checkout source/main -- . ':(exclude).github'
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Déjà à jour"
+          else
+            git commit -m "Synchronisation depuis SamEpic3/electromecanique"
+            git push origin HEAD:main
+          fi
