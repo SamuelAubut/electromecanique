@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head>
 <meta charset="utf-8">
-<meta name="version" content="v16">
+<meta name="version" content="v17">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Simulateur de cintreuse 400 – 3D</title>
 <meta name="description" content="Simulateur de cintreuse à levier en 3D pour les étudiants en électromécanique.">
@@ -266,7 +266,8 @@ html.integre .seul-integre-flex:not([hidden]){display:flex!important}
 #barreRef .ref .tape{display:inline-block;width:14px;height:8px;border-radius:2px;background:var(--tape)}
 #barreRef .ref .tape.b{background:var(--tapeB)}
 #barreRef .ref:disabled{opacity:.4}
-@media (max-width:760px) and (orientation:portrait){html.integre .toolbar.modes button{min-height:40px;padding:6px 9px}}
+@media (max-width:760px) and (orientation:portrait){html.integre .toolbar.modes button{min-height:40px;padding:6px 7px;gap:4px} #modes .effmes span{display:none} #modes .sep{margin:4px 0}}
+@media (max-width:480px){#modes{gap:2px;padding:3px} #modes button{padding:6px 6px;gap:3px;font-size:13px} #modes .effmes span{display:none}}
 </style>
 </head>
 <body>
@@ -292,6 +293,7 @@ html.integre .seul-integre-flex:not([hidden]){display:flex!important}
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   <symbol id="i-ouvrir" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1"/><path d="M3 7v11a2 2 0 0 0 2 2h12.5a2 2 0 0 0 1.9-1.4L22 11H7.5a2 2 0 0 0-1.9 1.4L3 20"/></symbol>
+  <symbol id="i-bord" viewBox="0 0 24 24"><circle cx="10" cy="12" r="6"/><path d="M16 3v18"/><path d="M19 9l-3 3 3 3"/></symbol>
   <symbol id="i-haut" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-bas" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
   <symbol id="i-levier" viewBox="0 0 24 24"><path d="M5 19 17 5"/><circle cx="18" cy="4" r="2"/><path d="M3 21h8"/></symbol>
@@ -355,6 +357,7 @@ html.integre .seul-integre-flex:not([hidden]){display:flex!important}
     <button class="mode" data-mode="y" role="radio" aria-checked="false" title="Écart selon Y (hauteur)"><svg class="ic" aria-hidden="true"><use href="#i-axeY"/></svg>Y</button>
     <button class="mode" data-mode="z" role="radio" aria-checked="false" title="Écart selon Z (profondeur)"><svg class="ic" aria-hidden="true"><use href="#i-axeZ"/></svg>Z</button>
     <span class="sep" aria-hidden="true"></span>
+    <button class="bord" id="btnBord" aria-pressed="false" title="Mesurer à partir du bord du tube (sinon : du centre, l'axe)"><svg class="ic" aria-hidden="true"><use href="#i-bord"/></svg><span>Bord</span></button>
     <button class="effmes" id="btnEffMesBarre" title="Effacer toutes les mesures" disabled><svg class="ic" aria-hidden="true"><use href="#i-poubelle"/></svg><span>Effacer</span></button>
   </div>
   <div class="toolbar modes seul-integre-flex" id="barreRef" role="radiogroup" aria-label="Marquer à partir de" hidden>
@@ -814,7 +817,7 @@ function render(){
   }
   $('bendEmpty').hidden=ol.children.length>0;
   const ml=$('measList'); ml.innerHTML='';
-  for(const m of measures){const li=document.createElement('li'); li.textContent=`${MNAME[m.mode]} : ${fmtIn(mLen(m))}`; ml.appendChild(li);}
+  for(const m of measures){const li=document.createElement('li'); li.textContent=`${MNAME[m.mode]}${m.bord?' (bords)':''} : ${fmtIn(mLen(m))}`; ml.appendChild(li);}
   $('measEmpty').hidden=measures.length>0;
   const mkl=$('markList'); mkl.innerHTML='';
   if(present) for(const m of marks.slice().sort((u,v)=>u.s-v.s)){const li=document.createElement('li'); li.textContent=`M${m.id} : ${m.desc}`; mkl.appendChild(li);}
@@ -847,7 +850,7 @@ function note(t,warn){
 const history=[];
 const clone=o=>JSON.parse(JSON.stringify(o));
 const snapshot=()=>({present,L,p,psi,lever,bends:clone(bends),cur:clone(cur),marks:clone(marks),markSeq,measures:measures.map(cloneMeas),mref:{...mref}});
-const cloneMeas=m=>({mode:m.mode,a:m.a.clone(),b:m.b.clone(),sa:m.sa,sb:m.sb});
+const cloneMeas=m=>({mode:m.mode,a:m.a.clone(),b:m.b.clone(),sa:m.sa,sb:m.sb,bord:m.bord});
 function pushHist(label,st){ history.push({label,st:st||snapshot()}); if(history.length>60) history.shift(); sync(); }
 function restore(st){
   ({present,L,p,psi,lever,markSeq}=st); bends=clone(st.bends); cur=clone(st.cur); marks=clone(st.marks); measures=st.measures.map(cloneMeas);
@@ -985,27 +988,50 @@ function renderAnnot(){
 }
 function keyPoints(){
   if(!present) return [];
-  const list=allBends(), W=worldFn(list), at=s=>W(poseAt(list,s)), out=[{p:at(0).P,k:'key'},{p:at(L).P,k:'key'}];
+  const list=allBends(), W=worldFn(list), at=s=>W(poseAt(list,s)), q0=at(0), qL=at(L), out=[{p:q0.P,T:q0.T,k:'key'},{p:qL.P,T:qL.T,k:'key'}];
   for(const b of list){ if(b.a<0.5) continue; const q0=at(b.s0), q1=at(b.s0+arcLen(b));
-    out.push({p:q0.P,k:'key'},{p:q1.P,k:'key'});
-    if(b.a<178) out.push({p:q0.P.clone().addScaledVector(q0.T,R*Math.tan(b.a*DEG/2)),k:'apex'}); }
-  for(const m of marks) out.push({p:at(m.s).P,k:'key'});
+    out.push({p:q0.P,T:q0.T,k:'key'},{p:q1.P,T:q1.T,k:'key'});
+    if(b.a<178) out.push({p:q0.P.clone().addScaledVector(q0.T,R*Math.tan(b.a*DEG/2)),T:q0.T,T2:q1.T,k:'apex'}); }
+  for(const m of marks){ const q=at(m.s); out.push({p:q.P,T:q.T,k:'key'}); }
   return out;
 }
 function localXY(e){ const r=stage.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; }
 function nearestS(e){
   if(!present) return null;
   const {x,y}=localXY(e), list=allBends(), W=worldFn(list); let best=null;
-  for(let s=0;s<=L+1e-6;s+=SNAP){const q=W(poseAt(list,s)), sc=toScreen(q.P); const d=Math.hypot(sc.x-x,sc.y-y); if(!best||d<best.d) best={s,d,P:q.P};}
+  for(let s=0;s<=L+1e-6;s+=SNAP){const q=W(poseAt(list,s)), sc=toScreen(q.P); const d=Math.hypot(sc.x-x,sc.y-y); if(!best||d<best.d) best={s,d,P:q.P,T:q.T};}
   return best;
 }
 function snapPoint(e){
   const {x,y}=localXY(e); let best=null;
-  for(const k of keyPoints()){const s=toScreen(k.p), d=Math.hypot(s.x-x,s.y-y); if(d<18&&(!best||d<best.d)) best={p:k.p.clone(),d,snap:'key'};}
-  if(best) return best;
-  const n=nearestS(e); if(n&&n.d<RT*pxPerIn(n.P)+10) return {p:n.P.clone(),snap:'line'};
+  for(const k of keyPoints()){const s=toScreen(k.p), d=Math.hypot(s.x-x,s.y-y); if(d<18&&(!best||d<best.d)) best={p:k.p.clone(),d,snap:'key',k};}
+  if(best) return bord?{...best,p:pointBord(e,best.k)}:best;
+  const n=nearestS(e); if(n&&n.d<RT*pxPerIn(n.P)+10) return {p:bord?pointBord(e,{p:n.P,T:n.T}):n.P.clone(),snap:'line'};
   return null;
 }
+// ---------- Mesurer à partir du bord du tube ----------
+// Le point d'axe est déplacé de l'épaisseur du rayon du tube (3/16 po), vers le côté du tube où l'on a cliqué,
+// perpendiculairement au tube et dans le plan de l'écran : c'est le bord que l'on voit, comme avec un ruban.
+// Au sommet d'un coude, on prend le coin formé par les deux bords (intérieur ou extérieur du coude).
+let bord=false;
+function pointBord(e,k){
+  const P=k.p, cam=camera.getWorldDirection(new V());
+  const Q=rayAt(e).ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(cam,P),new V()); if(!Q) return P.clone();
+  const v=Q.sub(P);
+  if(k.T2){   // sommet de coude : n1, n2 = normales intérieures des deux droites, dans le plan du coude
+    const T1=k.T, T2=k.T2;
+    const n1=T2.clone().addScaledVector(T1,-T2.dot(T1)).normalize(), n2=T1.clone().addScaledVector(T2,-T1.dot(T2)).negate().normalize();
+    const c=n1.clone().add(n2).multiplyScalar(RT/(1+n1.dot(n2)));
+    return v.dot(c)>=0?P.clone().add(c):P.clone().sub(c);
+  }
+  const T=k.T, d=v.addScaledVector(T,-v.dot(T));
+  const w=cam.clone().addScaledVector(T,-cam.dot(T)); if(w.lengthSq()>1e-8){ w.normalize(); d.addScaledVector(w,-d.dot(w)); }
+  if(d.lengthSq()<1e-10) return P.clone();
+  return P.clone().addScaledVector(d.normalize(),RT);
+}
+function setBord(on){ bord=on; const b=$('btnBord'); b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on));
+  if(mPreview) mPreview.bord=on;
+  note(on?'Mesure à partir du bord : clique sur le côté du tube d\'où partir (bord gauche, droit, haut ou bas).':'Mesure à partir de l\'axe (centre du tube).'); }
 function freePoint(e,anchor){
   const ray=rayAt(e), n=camera.getWorldDirection(new V()), pl=new THREE.Plane().setFromNormalAndCoplanarPoint(n,anchor);
   return ray.ray.intersectPlane(pl,new V())||anchor.clone();
@@ -1093,7 +1119,7 @@ stage.addEventListener('pointerdown',e=>{
   if(tool==='measure'){
     const sp=snapPoint(e);
     if(!mPreview){ if(!sp){note('Clique sur le tube ou sur un point repère.',true); return;}
-      mPreview={mode:mmode,a:sp.p,b:sp.p.clone()}; updateMeasure(e); note('Premier point posé. Clique le deuxième point (Échap pour annuler).'); }
+      mPreview={mode:mmode,a:sp.p,b:sp.p.clone(),bord}; updateMeasure(e); note('Premier point posé. Clique le deuxième point (Échap pour annuler).'); }
     else { if(!sp){note('Le deuxième point doit être sur le tube ou sur un point repère.',true); return;} mPreview.b=sp.p; finishMeasure(); }
     return;
   }
@@ -1112,7 +1138,7 @@ function updateMeasure(e){
 }
 function finishMeasure(){
   const m=mPreview; mPreview=null; hideBubble();
-  if(m.a.distanceTo(m.b)>0.02){ pushHist('la mesure'); measures.push(m); note(`Mesure ${MNAME[m.mode].toLowerCase()} : ${fmtIn(mLen(m))}.`); }
+  if(m.a.distanceTo(m.b)>0.02){ pushHist('la mesure'); measures.push(m); note(`Mesure ${MNAME[m.mode].toLowerCase()}${m.bord?' à partir du bord':''} : ${fmtIn(mLen(m))}.`); }
   else note('Les deux points sont au même endroit : aucune mesure.',true);
   render(); sync();
 }
@@ -1310,6 +1336,7 @@ function setTool(t){
 document.querySelectorAll('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 function setMode(m){ mmode=m; if(mPreview){mPreview.mode=m; renderAnnot(); req();} document.querySelectorAll('.mode').forEach(b=>{const on=b.dataset.mode===m; b.classList.toggle('on',on); b.setAttribute('aria-checked',on);}); }
 document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+$('btnBord').onclick=()=>setBord(!bord);
 $('btnEffMesBarre').onclick=()=>{ if(measures.length) $('btnClearMeas').click(); };
 // Exporte le tube cintré (longueur et coudes) pour Conduits 3D.
 const INTEGRE=document.documentElement.classList.contains('integre');
@@ -1611,7 +1638,7 @@ if(!INTEGRE && matchMedia('(pointer: fine)').matches) $('len').focus({preventScr
 window.__cint={get state(){return {present,L,p,psi,lever,bends,cur,marks,measures};},
   setLever:v=>{lever=v; if(present){const lim=bendLimit(); if(lim.max>0.5){ if(!cur) cur={s0:p,a:0,th:psi}; cur.a=Math.max(cur.a,Math.min(v,lim.max)); }} render(); sync();},
   setP:v=>{commit(); p=v; render();},
-  camera, controls, pickAt:(x,y)=>pick({clientX:x,clientY:y}), get drag(){return drag;}, get doigts(){return [...doigts.keys()];}};
+  camera, controls, pickAt:(x,y)=>pick({clientX:x,clientY:y}), get drag(){return drag;}, mesurer:(x1,y1,x2,y2)=>{ const ev=(x,y)=>{const r=stage.getBoundingClientRect(); return {clientX:r.left+x,clientY:r.top+y};}; const a=snapPoint(ev(x1,y1)), b=snapPoint(ev(x2,y2)); if(!a||!b) return null; return {a:a.p.toArray(),b:b.p.toArray()}; }, setBord, setView:v=>setView(v), keyPts:()=>keyPoints().map(k=>({k:k.k,s:toScreen(k.p)})), get doigts(){return [...doigts.keys()];}};
 </script>
 <script>
 // App installable (PWA) : le service worker garde tout en cache pour l'utiliser sans Internet
